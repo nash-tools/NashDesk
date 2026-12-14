@@ -87,6 +87,7 @@ private:
     void decode_thread_fn();
 
     bool send_encrypted(nashdesk::protocol::ControlMsgType type, std::span<const uint8_t> payload);
+    void send_bitrate_update(uint32_t target_bps);
     void push_decode_frame(nashdesk::protocol::ReassembledFrame&& frame);
     void close_sockets();
 
@@ -96,6 +97,8 @@ private:
     bool codec_reconfig_dirty_ = false;
     std::atomic<uint16_t> codec_width_{nashdesk::protocol::kTargetWidth};
     std::atomic<uint16_t> codec_height_{nashdesk::protocol::kTargetHeight};
+    std::atomic<uint32_t> user_max_bitrate_bps_{nashdesk::protocol::kDefaultBitrateBps};
+    std::atomic<uint32_t> active_target_bitrate_bps_{nashdesk::protocol::kDefaultBitrateBps};
 
     std::atomic<bool> running_{false};
     std::atomic<bool> connected_{false};

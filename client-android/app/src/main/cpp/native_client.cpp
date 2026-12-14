@@ -5,6 +5,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -135,6 +136,8 @@ bool NativeClient::start(
     stop();
     codec_width_.store(nashdesk::protocol::kTargetWidth);
     codec_height_.store(nashdesk::protocol::kTargetHeight);
+    user_max_bitrate_bps_.store(nashdesk::protocol::kDefaultBitrateBps);
+    active_target_bitrate_bps_.store(nashdesk::protocol::kDefaultBitrateBps);
     {
         std::lock_guard<std::mutex> lock(stats_mu_);
         stats_ = ClientStatsSnapshot{};
@@ -268,9 +271,10 @@ void NativeClient::set_orientation(uint16_t width, uint16_t height, uint16_t ref
         nashdesk::protocol::serialize_pod(so));
 }
 
-void NativeClient::set_bitrate(uint32_t bitrate_bps) {
+void NativeClient::send_bitrate_update(uint32_t target_bps) {
     const uint32_t clamped = std::clamp(
-        bitrate_bps, nashdesk::protocol::kMinBitrateBps, nashdesk::protocol::kMaxBitrateBps);
+        target_bps, nashdesk::protocol::kMinBitrateBps, nashdesk::protocol::kMaxBitrateBps);
+    active_target_bitrate_bps_.store(clamped);
     nashdesk::protocol::SetBitratePayload br{clamped};
     if (send_encrypted(
             nashdesk::protocol::ControlMsgType::SetBitrate,
@@ -278,6 +282,13 @@ void NativeClient::set_bitrate(uint32_t bitrate_bps) {
         std::lock_guard<std::mutex> lock(stats_mu_);
         stats_.bitrate_bps = clamped;
     }
+}
+
+void NativeClient::set_bitrate(uint32_t bitrate_bps) {
+    const uint32_t clamped = std::clamp(
+        bitrate_bps, nashdesk::protocol::kMinBitrateBps, nashdesk::protocol::kMaxBitrateBps);
+    user_max_bitrate_bps_.store(clamped);
+    send_bitrate_update(clamped);
 }
 
 void NativeClient::request_idr() {
@@ -339,6 +350,8 @@ void NativeClient::session_thread_fn(
     }
     const int rcvbuf = 4 * 1024 * 1024;
     setsockopt(ufd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
+    const int dscp_vi = 0x88; // DSCP AF41 -> Wi-Fi WMM AC_VI (Video)
+    setsockopt(ufd, IPPROTO_IP, IP_TOS, &dscp_vi, sizeof(dscp_vi));
 
     sockaddr_in uaddr{};
     uaddr.sin_family = AF_INET;
@@ -362,6 +375,7 @@ void NativeClient::session_thread_fn(
     }
     const int nodelay = 1;
     setsockopt(tfd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+    setsockopt(tfd, IPPROTO_IP, IP_TOS, &dscp_vi, sizeof(dscp_vi));
 
     sockaddr_in host_addr{};
     host_addr.sin_family = AF_INET;
@@ -638,11 +652,17 @@ void NativeClient::session_thread_fn(
 void NativeClient::udp_rx_thread_fn(uint32_t session_id) {
     using namespace nashdesk::protocol;
 
-    UdpReassembler reasm(session_id, 10'000); // 10ms incomplete-frame timeout
+    setpriority(PRIO_PROCESS, 0, -6);
+
+    UdpReassembler reasm(session_id, 22'000); // 22ms incomplete-frame timeout covers Wi-Fi RTT jitter
     std::array<uint8_t, 2048> buf{};
     uint32_t rx_frames = 0;
     uint64_t fps_window_ms = now_ms();
     uint64_t last_pli_ms = 0;
+    uint32_t last_pli_total = 0;
+    uint32_t clean_seconds = 0;
+    uint32_t high_rtt_streak = 0;
+    uint64_t last_aimd_change_ms = 0;
 
     auto emit_pli = [&](const PliTrigger& trig) {
         const uint64_t t = now_ms();
@@ -696,15 +716,67 @@ void NativeClient::udp_rx_thread_fn(uint32_t session_id) {
 
         const uint64_t tms = now_ms();
         if (tms - fps_window_ms >= 1000) {
-            std::lock_guard<std::mutex> lock(stats_mu_);
-            stats_.rx_fps = static_cast<uint16_t>(rx_frames);
+            uint32_t pli_total_now = 0;
+            uint32_t rtt_now_us = 0;
+            {
+                std::lock_guard<std::mutex> lock(stats_mu_);
+                stats_.rx_fps = static_cast<uint16_t>(rx_frames);
+                pli_total_now = stats_.pli_count;
+                rtt_now_us = stats_.rtt_us;
+            }
             rx_frames = 0;
             fps_window_ms = tms;
+
+            // AIMD auto-bitrate adaptation using user-selected ceiling
+            const uint32_t pli_delta = pli_total_now - last_pli_total;
+            last_pli_total = pli_total_now;
+            if (rtt_now_us > 45'000) {
+                ++high_rtt_streak;
+            } else {
+                high_rtt_streak = 0;
+            }
+
+            static constexpr std::array<uint32_t, 5> kTiers = {
+                15'000'000u, 25'000'000u, 40'000'000u, 60'000'000u, 80'000'000u};
+            const uint32_t cur_bps = active_target_bitrate_bps_.load();
+            const uint32_t ceiling_bps = user_max_bitrate_bps_.load();
+            size_t cur_idx = 0;
+            for (size_t i = 0; i < kTiers.size(); ++i) {
+                if (kTiers[i] <= cur_bps) cur_idx = i;
+            }
+
+            if ((pli_delta >= 2 || high_rtt_streak >= 2) && (tms - last_aimd_change_ms >= 3000)) {
+                clean_seconds = 0;
+                if (cur_idx > 0) {
+                    const uint32_t next_bps = kTiers[cur_idx - 1];
+                    last_aimd_change_ms = tms;
+                    LOGI("AIMD step-down -> %u Mbps (pli_delta=%u rtt_us=%u)",
+                         next_bps / 1'000'000u, pli_delta, rtt_now_us);
+                    send_bitrate_update(next_bps);
+                }
+            } else if (pli_delta == 0 && rtt_now_us < 25'000) {
+                ++clean_seconds;
+                if (clean_seconds >= 10 && cur_bps < ceiling_bps && (tms - last_aimd_change_ms >= 3000)) {
+                    clean_seconds = 0;
+                    if (cur_idx + 1 < kTiers.size()) {
+                        const uint32_t next_bps = std::min(ceiling_bps, kTiers[cur_idx + 1]);
+                        if (next_bps > cur_bps) {
+                            last_aimd_change_ms = tms;
+                            LOGI("AIMD step-up -> %u Mbps", next_bps / 1'000'000u);
+                            send_bitrate_update(next_bps);
+                        }
+                    }
+                }
+            } else {
+                clean_seconds = 0;
+            }
         }
     }
 }
 
 void NativeClient::decode_thread_fn() {
+    setpriority(PRIO_PROCESS, 0, -6);
+
     AMediaCodec* codec = nullptr;
     ANativeWindow* active_window = nullptr;
     std::atomic<bool> drain_running{false};

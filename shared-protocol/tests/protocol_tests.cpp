@@ -175,51 +175,75 @@ void test_udp_fragment_reassembly_and_pli() {
     TEST_CHECK(completed->payload == idr_payload);
     TEST_CHECK(!reasm.is_awaiting_idr());
 
-    // Frame 2: drop middle fragment -> timeout -> must trigger PLI & await IDR
-    std::vector<uint8_t> pframe(5000, 0xAB);
-    auto f2_pkts = frag.fragment_frame(2, 9333, CodecId::HEVC_8BIT, kUdpFlagNone, pframe);
-    TEST_CHECK(f2_pkts.size() >= 4);
-    for (size_t i = 0; i < f2_pkts.size(); ++i) {
-        if (i == 1) {
-            continue; // simulated packet loss!
+    // Frame 2: drop 1 fragment WITH FEC delivered -> recovers seamlessly without PLI!
+    std::vector<uint8_t> fec_test_payload(15000);
+    for (size_t i = 0; i < fec_test_payload.size(); ++i) {
+        fec_test_payload[i] = static_cast<uint8_t>((i * 17u + 3u) & 0xFFu);
+    }
+    auto f2_fec_pkts = frag.fragment_frame(2, 9333, CodecId::HEVC_8BIT, kUdpFlagNone, fec_test_payload);
+    TEST_CHECK(f2_fec_pkts.size() >= 10);
+    std::optional<ReassembledFrame> f2_fec_out;
+    for (size_t i = 0; i < f2_fec_pkts.size(); ++i) {
+        // Drop fragment index 1 (group 0) and fragment index 9 (group 1)
+        if (i == 1 || i == 9) {
+            continue;
         }
-        auto r = reasm.push_packet(f2_pkts[i], 200);
+        auto r = reasm.push_packet(f2_fec_pkts[i], 200);
+        TEST_CHECK(!r.pli.has_value());
+        if (r.frame.has_value()) {
+            f2_fec_out = std::move(r.frame);
+        }
+    }
+    TEST_CHECK(f2_fec_out.has_value());
+    TEST_CHECK(f2_fec_out->frame_id == 2);
+    TEST_CHECK(f2_fec_out->payload == fec_test_payload);
+    TEST_CHECK(!reasm.is_awaiting_idr());
+
+    // Frame 3: drop TWO fragments in group 0 -> exceeds single-loss FEC -> timeout -> triggers PLI & awaits IDR
+    std::vector<uint8_t> pframe(5000, 0xAB);
+    auto f3_pkts = frag.fragment_frame(3, 12000, CodecId::HEVC_8BIT, kUdpFlagNone, pframe);
+    TEST_CHECK(f3_pkts.size() >= 4);
+    for (size_t i = 0; i < f3_pkts.size(); ++i) {
+        if (i == 1 || i == 2) {
+            continue; // simulated burst packet loss in same FEC group!
+        }
+        auto r = reasm.push_packet(f3_pkts[i], 300);
         TEST_CHECK(!r.frame.has_value());
     }
 
-    // Timeout check on incomplete frame 2
+    // Timeout check on incomplete frame 3
     auto timeout_pli = reasm.poll_timeout(10'500);
     TEST_CHECK(timeout_pli.has_value());
-    TEST_CHECK(timeout_pli->missing_frame_id == 2);
+    TEST_CHECK(timeout_pli->missing_frame_id == 3);
     TEST_CHECK(timeout_pli->reason == PliReason::FrameTimeout);
     TEST_CHECK(reasm.is_awaiting_idr());
 
-    // Frame 3 (non-IDR) arrives while awaiting IDR -> dropped
-    auto f3_pkts = frag.fragment_frame(3, 17666, CodecId::HEVC_8BIT, kUdpFlagNone, pframe);
-    for (const auto& p : f3_pkts) {
+    // Frame 4 (non-IDR) arrives while awaiting IDR -> dropped
+    auto f4_pkts = frag.fragment_frame(4, 17666, CodecId::HEVC_8BIT, kUdpFlagNone, pframe);
+    for (const auto& p : f4_pkts) {
         auto r = reasm.push_packet(p, 11'000);
         TEST_CHECK(!r.frame.has_value());
     }
 
-    // Frame 4 (recovery IDR) arrives -> completes and clears awaiting_idr
-    auto f4_pkts = frag.fragment_frame(4, 26000, CodecId::HEVC_8BIT, kUdpFlagKeyFrame, pframe);
-    std::optional<ReassembledFrame> f4_out;
-    for (const auto& p : f4_pkts) {
+    // Frame 5 (recovery IDR) arrives -> completes and clears awaiting_idr
+    auto f5_pkts = frag.fragment_frame(5, 26000, CodecId::HEVC_8BIT, kUdpFlagKeyFrame, pframe);
+    std::optional<ReassembledFrame> f5_out;
+    for (const auto& p : f5_pkts) {
         auto r = reasm.push_packet(p, 12'000);
         if (r.frame.has_value()) {
-            f4_out = std::move(r.frame);
+            f5_out = std::move(r.frame);
         }
     }
-    TEST_CHECK(f4_out.has_value());
-    TEST_CHECK(f4_out->frame_id == 4);
-    TEST_CHECK(f4_out->payload == pframe);
+    TEST_CHECK(f5_out.has_value());
+    TEST_CHECK(f5_out->frame_id == 5);
+    TEST_CHECK(f5_out->payload == pframe);
     TEST_CHECK(!reasm.is_awaiting_idr());
 
-    // Frame gap detection test (jump from 4 to 6)
-    auto f6_pkts = frag.fragment_frame(6, 42000, CodecId::HEVC_8BIT, kUdpFlagNone, pframe);
-    auto gap_res = reasm.push_packet(f6_pkts[0], 13'000);
+    // Frame gap detection test (jump from 5 to 7)
+    auto f7_pkts = frag.fragment_frame(7, 42000, CodecId::HEVC_8BIT, kUdpFlagNone, pframe);
+    auto gap_res = reasm.push_packet(f7_pkts[0], 13'000);
     TEST_CHECK(gap_res.pli.has_value());
-    TEST_CHECK(gap_res.pli->missing_frame_id == 5);
+    TEST_CHECK(gap_res.pli->missing_frame_id == 6);
     TEST_CHECK(gap_res.pli->reason == PliReason::FrameGap);
     TEST_CHECK(reasm.is_awaiting_idr());
 

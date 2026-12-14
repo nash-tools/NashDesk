@@ -28,6 +28,8 @@ inline constexpr uint32_t kDefaultBitrateBps = 40'000'000;
 inline constexpr uint32_t kMaxBitrateBps = 80'000'000;
 
 inline constexpr size_t kMaxUdpPacketBytes = 1360; // Strictly within 1200-1380 B LAN Wi-Fi MTU budget
+inline constexpr size_t kFecGroupSize = 8;
+inline constexpr size_t kFecLengthPrefixBytes = 2;
 inline constexpr size_t kMaxTouchContacts = 10;
 inline constexpr size_t kMaxClipboardBytes = 8u * 1024u * 1024u; // 8 MiB cap for text/PNG snapshots
 inline constexpr size_t kMaxControlFrameBytes = 10u * 1024u * 1024u;
@@ -101,6 +103,7 @@ enum UdpVideoFlags : uint8_t {
     kUdpFlagEndOfFrame = 0x02,
     kUdpFlagCodecConfig = 0x04,
     kUdpFlagFullRangeBt709 = 0x08,
+    kUdpFlagFecParity = 0x10,
 };
 
 enum class TouchAction : uint8_t {
@@ -293,8 +296,9 @@ static_assert(sizeof(VideoConfigPayload) == 8, "VideoConfigPayload size mismatch
 static_assert(sizeof(ClipboardHeader) == 8, "ClipboardHeader size mismatch");
 static_assert(sizeof(MouseInputPayload) == 12, "MouseInputPayload size mismatch");
 
-inline constexpr size_t kMaxUdpPayloadBytes = kMaxUdpPacketBytes - sizeof(UdpVideoHeader);
-static_assert(kMaxUdpPayloadBytes == 1332, "Expected 1332 B max UDP video payload");
+inline constexpr size_t kMaxUdpPayloadBytes =
+    kMaxUdpPacketBytes - sizeof(UdpVideoHeader) - kFecLengthPrefixBytes;
+static_assert(kMaxUdpPayloadBytes == 1330, "Expected 1330 B max UDP media payload with 2B FEC len");
 
 // Little-endian helpers (both Windows x64 and Android arm64-v8a are little-endian)
 inline void write_u16_le(uint8_t* dst, uint16_t v) noexcept {

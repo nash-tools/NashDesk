@@ -82,6 +82,63 @@ UdpReassembler::FrameSlot* UdpReassembler::alloc_slot(
     return nullptr;
 }
 
+void UdpReassembler::try_recover_group(FrameSlot& slot, size_t group_idx) noexcept {
+    if (group_idx >= slot.fec_received_bitmap.size() || slot.fec_received_bitmap[group_idx] == 0) {
+        return;
+    }
+    const size_t g_start = group_idx * kFecGroupSize;
+    const size_t g_end = std::min(g_start + kFecGroupSize, static_cast<size_t>(slot.fragment_count));
+
+    size_t missing_count = 0;
+    size_t missing_idx = 0;
+    for (size_t i = g_start; i < g_end; ++i) {
+        if (slot.received_bitmap[i] == 0) {
+            ++missing_count;
+            missing_idx = i;
+        }
+    }
+    if (missing_count != 1) {
+        return;
+    }
+
+    const auto& fec = slot.fec_payloads[group_idx];
+    if (fec.size() <= kFecLengthPrefixBytes) {
+        return;
+    }
+
+    uint16_t rec_len = read_u16_le(fec.data());
+    for (size_t i = g_start; i < g_end; ++i) {
+        if (i != missing_idx) {
+            rec_len ^= static_cast<uint16_t>(slot.fragments[i].size());
+        }
+    }
+    const size_t fec_max_data = fec.size() - kFecLengthPrefixBytes;
+    if (rec_len == 0 || rec_len > fec_max_data) {
+        return;
+    }
+
+    std::vector<uint8_t> recovered(
+        fec.begin() + static_cast<std::ptrdiff_t>(kFecLengthPrefixBytes),
+        fec.begin() + static_cast<std::ptrdiff_t>(kFecLengthPrefixBytes + rec_len));
+    for (size_t i = g_start; i < g_end; ++i) {
+        if (i == missing_idx) {
+            continue;
+        }
+        const auto& other = slot.fragments[i];
+        const size_t n = std::min(other.size(), static_cast<size_t>(rec_len));
+        for (size_t b = 0; b < n; ++b) {
+            recovered[b] ^= other[b];
+        }
+    }
+
+    slot.fragments[missing_idx] = std::move(recovered);
+    slot.received_bitmap[missing_idx] = 1;
+    ++slot.received_count;
+    if (missing_idx + 1 == slot.fragment_count) {
+        slot.flags |= kUdpFlagEndOfFrame;
+    }
+}
+
 ReassemblyResult UdpReassembler::push_packet(std::span<const uint8_t> datagram, uint64_t now_us) {
     ReassemblyResult res{};
     if (datagram.size() < sizeof(UdpVideoHeader)) {
@@ -93,11 +150,23 @@ ReassemblyResult UdpReassembler::push_packet(std::span<const uint8_t> datagram, 
     if (hdr.magic != kProtocolMagic || hdr.session_id != session_id_) {
         return res;
     }
-    if (hdr.fragment_count == 0 || hdr.fragment_index >= hdr.fragment_count) {
+    if (hdr.fragment_count == 0) {
         return res;
     }
     if (hdr.payload_size == 0 || datagram.size() != sizeof(UdpVideoHeader) + hdr.payload_size) {
         return res;
+    }
+
+    const bool is_fec = (hdr.flags & kUdpFlagFecParity) != 0;
+    const size_t fec_groups = (hdr.fragment_count + kFecGroupSize - 1) / kFecGroupSize;
+    if (is_fec) {
+        if (hdr.fragment_index >= fec_groups || hdr.payload_size <= kFecLengthPrefixBytes) {
+            return res;
+        }
+    } else {
+        if (hdr.fragment_index >= hdr.fragment_count) {
+            return res;
+        }
     }
 
     const bool is_idr = (hdr.flags & kUdpFlagKeyFrame) != 0;
@@ -157,6 +226,8 @@ ReassemblyResult UdpReassembler::push_packet(std::span<const uint8_t> datagram, 
         slot->received_count = 0;
         slot->received_bitmap.assign(hdr.fragment_count, 0);
         slot->fragments.assign(hdr.fragment_count, {});
+        slot->fec_received_bitmap.assign(fec_groups, 0);
+        slot->fec_payloads.assign(fec_groups, {});
     } else if (slot->fragment_count != hdr.fragment_count) {
         // Malformed fragment_count mismatch for same frame_id
         slot->active = false;
@@ -165,15 +236,29 @@ ReassemblyResult UdpReassembler::push_packet(std::span<const uint8_t> datagram, 
         return res;
     }
 
-    if (slot->received_bitmap[hdr.fragment_index] == 0) {
-        slot->received_bitmap[hdr.fragment_index] = 1;
-        slot->fragments[hdr.fragment_index].assign(
-            datagram.begin() + static_cast<std::ptrdiff_t>(sizeof(UdpVideoHeader)),
-            datagram.end()
-        );
-        ++slot->received_count;
-        if ((hdr.flags & kUdpFlagEndOfFrame) != 0) {
-            slot->flags |= kUdpFlagEndOfFrame;
+    if (is_fec) {
+        const size_t g = hdr.fragment_index;
+        if (slot->fec_received_bitmap[g] == 0) {
+            slot->fec_received_bitmap[g] = 1;
+            slot->fec_payloads[g].assign(
+                datagram.begin() + static_cast<std::ptrdiff_t>(sizeof(UdpVideoHeader)),
+                datagram.end()
+            );
+            try_recover_group(*slot, g);
+        }
+    } else {
+        const size_t idx = hdr.fragment_index;
+        if (slot->received_bitmap[idx] == 0) {
+            slot->received_bitmap[idx] = 1;
+            slot->fragments[idx].assign(
+                datagram.begin() + static_cast<std::ptrdiff_t>(sizeof(UdpVideoHeader)),
+                datagram.end()
+            );
+            ++slot->received_count;
+            if ((hdr.flags & kUdpFlagEndOfFrame) != 0) {
+                slot->flags |= kUdpFlagEndOfFrame;
+            }
+            try_recover_group(*slot, idx / kFecGroupSize);
         }
     }
 

@@ -103,11 +103,11 @@ bool NvencEncoder::initialize(
     encode_config_.frameIntervalP = 1; // No B-frames
 
     encode_config_.rcParams.version = NV_ENC_RC_PARAMS_VER;
-    encode_config_.rcParams.rateControlMode = NV_ENC_PARAMS_RC_CBR;
+    encode_config_.rcParams.rateControlMode = NV_ENC_PARAMS_RC_VBR;
     encode_config_.rcParams.averageBitRate = bitrate_bps_;
-    encode_config_.rcParams.maxBitRate = bitrate_bps_;
-    encode_config_.rcParams.vbvBufferSize = bitrate_bps_ / 60u;
-    encode_config_.rcParams.vbvInitialDelay = bitrate_bps_ / 120u;
+    encode_config_.rcParams.maxBitRate = std::min(80'000'000u, bitrate_bps_ + (bitrate_bps_ / 4u));
+    encode_config_.rcParams.vbvBufferSize = bitrate_bps_ / 40u;
+    encode_config_.rcParams.vbvInitialDelay = bitrate_bps_ / 80u;
     encode_config_.rcParams.lowDelayKeyFrameScale = 1;
 
     auto& hevc = encode_config_.encodeCodecConfig.hevcConfig;
@@ -127,7 +127,7 @@ bool NvencEncoder::initialize(
     std::memset(&init_params_, 0, sizeof(init_params_));
     init_params_.version = NV_ENC_INITIALIZE_PARAMS_VER;
     init_params_.encodeGUID = NV_ENC_CODEC_HEVC_GUID;
-    init_params_.presetGUID = NV_ENC_PRESET_P1_GUID;
+    init_params_.presetGUID = NV_ENC_PRESET_P3_GUID;
     init_params_.tuningInfo = NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY;
     init_params_.encodeWidth = width_;
     init_params_.encodeHeight = height_;
@@ -187,9 +187,9 @@ bool NvencEncoder::set_bitrate(uint32_t bitrate_bps, std::string& error_out) {
     bitrate_bps_ = clamped;
 
     encode_config_.rcParams.averageBitRate = clamped;
-    encode_config_.rcParams.maxBitRate = clamped;
-    encode_config_.rcParams.vbvBufferSize = clamped / 60u;
-    encode_config_.rcParams.vbvInitialDelay = clamped / 120u;
+    encode_config_.rcParams.maxBitRate = std::min(80'000'000u, clamped + (clamped / 4u));
+    encode_config_.rcParams.vbvBufferSize = clamped / 40u;
+    encode_config_.rcParams.vbvInitialDelay = clamped / 80u;
 
     NV_ENC_RECONFIGURE_PARAMS reconf{};
     reconf.version = NV_ENC_RECONFIGURE_PARAMS_VER;

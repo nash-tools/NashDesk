@@ -5,6 +5,17 @@ import android.util.Base64
 
 data class SavedToken(val tokenId: ByteArray, val tokenSecret: ByteArray)
 
+enum class InputMode(val prefValue: String) {
+    TOUCH("TOUCH"),
+    TRACKPAD("TRACKPAD"),
+    DISABLED("DISABLED");
+
+    companion object {
+        fun fromPref(value: String?): InputMode =
+            entries.firstOrNull { it.prefValue == value } ?: TOUCH
+    }
+}
+
 class PairingPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("nashdesk_prefs", Context.MODE_PRIVATE)
 
@@ -16,9 +27,13 @@ class PairingPrefs(context: Context) {
         get() = prefs.getBoolean("idle_auto_dim", false)
         set(value) = prefs.edit().putBoolean("idle_auto_dim", value).apply()
 
-    var trackpadModeEnabled: Boolean
-        get() = prefs.getBoolean("trackpad_mode", false)
-        set(value) = prefs.edit().putBoolean("trackpad_mode", value).apply()
+    var inputMode: InputMode
+        get() {
+            val saved = prefs.getString("input_mode", null)
+            if (saved != null) return InputMode.fromPref(saved)
+            return if (prefs.getBoolean("trackpad_mode", false)) InputMode.TRACKPAD else InputMode.TOUCH
+        }
+        set(value) = prefs.edit().putString("input_mode", value.prefValue).apply()
 
     fun getSavedToken(): SavedToken? {
         val tidStr = prefs.getString("token_id", null) ?: return null

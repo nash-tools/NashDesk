@@ -79,11 +79,14 @@ private:
         uint16_t received_count = 0;
         std::vector<uint8_t> received_bitmap;
         std::vector<std::vector<uint8_t>> fragments;
+        std::vector<uint8_t> fec_received_bitmap;
+        std::vector<std::vector<uint8_t>> fec_payloads;
     };
 
     FrameSlot* find_slot(uint32_t frame_id) noexcept;
     FrameSlot* alloc_slot(uint32_t frame_id, PliTrigger& out_pli, bool& has_pli) noexcept;
     void clear_older_than(uint32_t frame_id, PliTrigger& out_pli, bool& has_pli) noexcept;
+    void try_recover_group(FrameSlot& slot, size_t group_idx) noexcept;
 
     uint32_t session_id_ = 0;
     uint64_t frame_timeout_us_ = 10'000;

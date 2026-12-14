@@ -101,7 +101,7 @@ class StreamActivity : AppCompatActivity(), SurfaceHolder.Callback, NativeBridge
     private var ctrlLatched = false
     private var altLatched = false
     private var idleAutoDimEnabled = false
-    private var trackpadMode = false
+    private var inputMode = InputMode.TOUCH
     private var isDimmed = false
     private var lastTouchOrFrameMs = System.currentTimeMillis()
     private var lastFrameCounterSeenMs = 0L
@@ -166,7 +166,7 @@ class StreamActivity : AppCompatActivity(), SurfaceHolder.Callback, NativeBridge
 
         prefs = PairingPrefs(this)
         idleAutoDimEnabled = prefs.idleAutoDimEnabled
-        trackpadMode = prefs.trackpadModeEnabled
+        inputMode = prefs.inputMode
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
         rootContainer = findViewById(R.id.rootContainer)
@@ -401,9 +401,13 @@ class StreamActivity : AppCompatActivity(), SurfaceHolder.Callback, NativeBridge
                 }
             }
 
-            if (trackpadMode) {
-                handleTrackpadTouch(event)
-                return@setOnTouchListener true
+            when (inputMode) {
+                InputMode.DISABLED -> return@setOnTouchListener true
+                InputMode.TRACKPAD -> {
+                    handleTrackpadTouch(event)
+                    return@setOnTouchListener true
+                }
+                InputMode.TOUCH -> Unit
             }
 
             val w = view.width.coerceAtLeast(1).toFloat()
@@ -540,7 +544,7 @@ class StreamActivity : AppCompatActivity(), SurfaceHolder.Callback, NativeBridge
         val toggleExpandFn = {
             isExpanded = !isExpanded
             pillExpandedPanel.visibility = if (isExpanded) View.VISIBLE else View.GONE
-            btnToggleExpand.text = if (isExpanded) "▲" else "▼"
+            btnToggleExpand.text = if (isExpanded) "▼" else "▲"
         }
 
         pillHeader.setOnTouchListener { _, ev ->
@@ -576,10 +580,19 @@ class StreamActivity : AppCompatActivity(), SurfaceHolder.Callback, NativeBridge
         }
 
         btnInputMode.setOnClickListener {
-            trackpadMode = !trackpadMode
-            prefs.trackpadModeEnabled = trackpadMode
+            if (tpDragLocked) {
+                NativeBridge.sendMouseInput(0, 0, 0, 0, MOUSE_LEFT_UP, 0)
+                tpDragLocked = false
+            }
+            tpTwoFingerMode = false
+            inputMode = when (inputMode) {
+                InputMode.TOUCH -> InputMode.TRACKPAD
+                InputMode.TRACKPAD -> InputMode.DISABLED
+                InputMode.DISABLED -> InputMode.TOUCH
+            }
+            prefs.inputMode = inputMode
             updateInputModeButton()
-            if (trackpadMode) {
+            if (inputMode == InputMode.TRACKPAD) {
                 NativeBridge.sendMouseInput(0, 0, 0, 0, 0, 1) // Snap cursor onto virtual display if outside
             }
         }
@@ -618,9 +631,14 @@ class StreamActivity : AppCompatActivity(), SurfaceHolder.Callback, NativeBridge
     }
 
     private fun updateInputModeButton() {
-        Log.i("NashDeskUI", "InputMode=${if (trackpadMode) "Trackpad" else "Touch"}")
-        btnInputMode.text = if (trackpadMode) "Trackpad" else "Touch"
-        btnInputMode.setTextColor(if (trackpadMode) 0xFFC9A84C.toInt() else 0xFFE8ECF1.toInt())
+        val (label, color) = when (inputMode) {
+            InputMode.TOUCH -> "Touch" to 0xFFE8ECF1.toInt()
+            InputMode.TRACKPAD -> "Trackpad" to 0xFFC9A84C.toInt()
+            InputMode.DISABLED -> "Touch: OFF" to 0xFF8892A0.toInt()
+        }
+        Log.i("NashDeskUI", "InputMode=$label")
+        btnInputMode.text = label
+        btnInputMode.setTextColor(color)
     }
 
     private fun setupKeyboardBridge() {

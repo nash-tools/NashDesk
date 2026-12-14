@@ -9,6 +9,7 @@
 #include <iostream>
 #include <shlobj.h>
 #include <vector>
+#include <ws2tcpip.h>
 
 namespace nashdesk::host {
 
@@ -328,6 +329,9 @@ void HostSession::accept_loop() {
 void HostSession::handle_client(UniqueSocket client_sock, sockaddr_in peer_addr) {
     using namespace nashdesk::protocol;
 
+    const int dscp_vi = 0x88; // DSCP AF41 -> Wi-Fi WMM AC_VI priority
+    setsockopt(client_sock.get(), IPPROTO_IP, IP_TOS, reinterpret_cast<const char*>(&dscp_vi), sizeof(dscp_vi));
+
     auto hello_frame = recv_framed(client_sock.get(), stop_client_, 5000);
     if (!hello_frame.has_value() || hello_frame->size() != 1 + sizeof(PairOrAuthHello) ||
         (*hello_frame)[0] != static_cast<uint8_t>(HandshakeMsgType::PairOrAuthHello)) {
@@ -642,6 +646,8 @@ void HostSession::stream_loop(
     std::mutex& tcp_tx_mu,
     SOCKET tcp_sock) {
     using namespace nashdesk::protocol;
+
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
 
     DxgiCapture dxgi;
     std::string err;

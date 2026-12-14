@@ -1,6 +1,7 @@
 #include "udp_sender.hpp"
 
 #include <mmsystem.h>
+#include <ws2tcpip.h>
 
 #include <algorithm>
 #include <thread>
@@ -48,6 +49,8 @@ bool UdpSender::initialize(uint16_t local_port, std::string& error_out) {
 
     const int snd_buf = 4 * 1024 * 1024;
     setsockopt(sock_.get(), SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&snd_buf), sizeof(snd_buf));
+    const int dscp_vi = 0x88; // DSCP AF41 -> Wi-Fi WMM AC_VI (Video) priority
+    setsockopt(sock_.get(), IPPROTO_IP, IP_TOS, reinterpret_cast<const char*>(&dscp_vi), sizeof(dscp_vi));
 
     sockaddr_in bind_addr{};
     bind_addr.sin_family = AF_INET;
@@ -89,9 +92,9 @@ bool UdpSender::send_packets(const std::vector<std::vector<uint8_t>>& packets) {
     }
 
     const size_t total = packets.size();
-    // Micro-pace large keyframes (>16 fragments) across ~1.5ms total to avoid Wi-Fi RX burst drops
-    const bool micro_pace = (total > 16);
-    constexpr uint64_t kTotalBurstBudgetUs = 1500;
+    // Micro-pace large frames (>12 fragments) across ~2.5ms total to avoid Wi-Fi RX burst drops
+    const bool micro_pace = (total > 12);
+    constexpr uint64_t kTotalBurstBudgetUs = 2500;
     const uint64_t t_start = micro_pace ? qpc_now_us() : 0;
 
     for (size_t i = 0; i < total; ++i) {
@@ -107,7 +110,7 @@ bool UdpSender::send_packets(const std::vector<std::vector<uint8_t>>& packets) {
             return false;
         }
 
-        if (micro_pace && ((i + 1) % 8 == 0) && (i + 1 < total)) {
+        if (micro_pace && ((i + 1) % 6 == 0) && (i + 1 < total)) {
             const uint64_t target = t_start + (kTotalBurstBudgetUs * (i + 1)) / total;
             pace_until_us(target);
         }
