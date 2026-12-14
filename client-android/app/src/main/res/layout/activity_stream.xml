@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <SurfaceView
+        android:id="@+id/videoSurface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Minimal hidden/1dp EditText bridge for Android IME keyboard forwarding -->
+    <EditText
+        android:id="@+id/imeInputBridge"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:alpha="0.01"
+        android:background="@android:color/transparent"
+        android:imeOptions="flagNoExtractUi|actionNone"
+        android:inputType="textMultiLine|textNoSuggestions"
+        android:textColor="@android:color/transparent" />
+
+    <!-- Draggable Collapsible Overlay Pill -->
+    <LinearLayout
+        android:id="@+id/overlayPillRoot"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="24dp"
+        android:layout_marginTop="16dp"
+        android:background="#CC0A1628"
+        android:elevation="8dp"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <!-- Collapsed Pill Header (always visible, draggable) -->
+        <LinearLayout
+            android:id="@+id/pillHeader"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/imgPillLogo"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="2dp"
+                android:contentDescription="NashDesk"
+                android:src="@drawable/ic_nashdesk_mark" />
+
+            <TextView
+                android:id="@+id/txtPillSummary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="6dp"
+                android:text="Connecting..."
+                android:textColor="#E8ECF1"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnToggleExpand"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="6dp"
+                android:text="▼"
+                android:textColor="#C9A84C"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Expanded Controls Panel -->
+        <LinearLayout
+            android:id="@+id/pillExpandedPanel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/txtHudStats"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="FPS: 0 | RTT: -- ms | Dec: -- ms | PLI: 0"
+                android:textColor="#8892A0"
+                android:textSize="11sp" />
+
+            <!-- Bitrate selector row (15, 25, 40, 60, 80 Mbps) -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnBr15"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="48dp"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
+                    android:text="15M"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnBr25"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="48dp"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
+                    android:text="25M"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnBr40"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="48dp"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
+                    android:text="40M"
+                    android:textColor="#C9A84C"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnBr60"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="48dp"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
+                    android:text="60M"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnBr80"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="48dp"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
+                    android:text="80M"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Input Mode / Keyboard / Auto-Dim / Disconnect actions -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnInputMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:backgroundTint="#3A3F4B"
+                    android:text="Touch"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnKeyboard"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="6dp"
+                    android:backgroundTint="#2D6CDF"
+                    android:text="Keyboard"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnAutoDim"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="6dp"
+                    android:backgroundTint="#3A3F4B"
+                    android:text="AutoDim: OFF"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnDisconnect"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="6dp"
+                    android:backgroundTint="#9E2A2B"
+                    android:text="Disconnect"
+                    android:textColor="#E8ECF1"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Quick Windows Special Keys & Modifiers Bar -->
+            <HorizontalScrollView
+                android:id="@+id/modifierBarScroll"
+                android:layout_width="280dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button android:id="@+id/keyCtrl" style="?android:attr/buttonBarButtonStyle" android:layout_width="46dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="Ctrl" android:textColor="#E8ECF1" android:textSize="11sp" />
+                    <Button android:id="@+id/keyAlt" style="?android:attr/buttonBarButtonStyle" android:layout_width="42dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="Alt" android:textColor="#E8ECF1" android:textSize="11sp" />
+                    <Button android:id="@+id/keyEsc" style="?android:attr/buttonBarButtonStyle" android:layout_width="42dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="Esc" android:textColor="#E8ECF1" android:textSize="11sp" />
+                    <Button android:id="@+id/keyTab" style="?android:attr/buttonBarButtonStyle" android:layout_width="42dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="Tab" android:textColor="#E8ECF1" android:textSize="11sp" />
+                    <Button android:id="@+id/keyEnter" style="?android:attr/buttonBarButtonStyle" android:layout_width="48dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="Enter" android:textColor="#E8ECF1" android:textSize="11sp" />
+                    <Button android:id="@+id/keyBksp" style="?android:attr/buttonBarButtonStyle" android:layout_width="46dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="Bksp" android:textColor="#E8ECF1" android:textSize="11sp" />
+                    <Button android:id="@+id/keyCopy" style="?android:attr/buttonBarButtonStyle" android:layout_width="44dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="^C" android:textColor="#C9A84C" android:textSize="11sp" />
+                    <Button android:id="@+id/keyPaste" style="?android:attr/buttonBarButtonStyle" android:layout_width="44dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="^V" android:textColor="#C9A84C" android:textSize="11sp" />
+                    <Button android:id="@+id/keyLeft" style="?android:attr/buttonBarButtonStyle" android:layout_width="34dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="←" android:textColor="#E8ECF1" android:textSize="12sp" />
+                    <Button android:id="@+id/keyUp" style="?android:attr/buttonBarButtonStyle" android:layout_width="34dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="↑" android:textColor="#E8ECF1" android:textSize="12sp" />
+                    <Button android:id="@+id/keyDown" style="?android:attr/buttonBarButtonStyle" android:layout_width="34dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="↓" android:textColor="#E8ECF1" android:textSize="12sp" />
+                    <Button android:id="@+id/keyRight" style="?android:attr/buttonBarButtonStyle" android:layout_width="34dp" android:layout_height="32dp" android:minWidth="0dp" android:padding="0dp" android:text="→" android:textColor="#E8ECF1" android:textSize="12sp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,38 @@
+# Build artifacts
+build/
+build-*/
+out/
+cmake-build-*/
+.vs/
+
+# Android / Gradle
+client-android/.gradle/
+client-android/local.properties
+client-android/.cxx/
+**/.cxx/
+client-android/build/
+client-android/app/build/
+client-android/.idea/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.a
+
+# Windows / MSVC
+*.exe
+*.dll
+*.lib
+*.pdb
+*.ilk
+*.obj
+*.exp
+*.user
+*.suo
+
+# Runtime secrets / paired device state
+*paired_devices*
+*pairing_tokens*
+*.key
+*.pem
+logs/

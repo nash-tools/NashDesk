@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A1628"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:contentDescription="NashDesk Logo"
+            android:src="@drawable/ic_nashdesk_mark" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="NashDesk"
+            android:textColor="#E8ECF1"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="2712 × 1220 @ 120 Hz Wireless LAN Display"
+        android:textColor="#8892A0"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/txtDiscoveredStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:background="#1C2333"
+        android:padding="14dp"
+        android:text="Auto-detecting NashDesk host on LAN..."
+        android:textColor="#E8ECF1"
+        android:textSize="14sp" />
+
+    <LinearLayout
+        android:id="@+id/listDiscoveredHosts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Host LAN IPv4 (Manual Fallback)"
+        android:textColor="#8892A0"
+        android:textSize="13sp" />
+
+    <EditText
+        android:id="@+id/editHostIp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="#1C2333"
+        android:hint="e.g. 192.168.0.13"
+        android:inputType="phone"
+        android:padding="12dp"
+        android:textColor="#E8ECF1"
+        android:textColorHint="#8892A0" />
+
+    <Button
+        android:id="@+id/btnConnect"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="20dp"
+        android:backgroundTint="#2D6CDF"
+        android:text="Connect Full-Bleed 120 Hz"
+        android:textColor="#E8ECF1"
+        android:textStyle="bold" />
+
+</LinearLayout>

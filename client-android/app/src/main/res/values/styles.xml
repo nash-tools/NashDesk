@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NashDesk" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#0A1628</item>
+        <item name="colorPrimary">#2D6CDF</item>
+        <item name="colorSecondary">#C9A84C</item>
+    </style>
+
+    <style name="Theme.NashDesk.Fullscreen" parent="Theme.NashDesk">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+</resources>
