@@ -744,7 +744,9 @@ class StreamActivity : AppCompatActivity(), SurfaceHolder.Callback, NativeBridge
 
             // 1. Picture / Snapshot clipboard sync
             val uri = item.uri
-            if (uri != null && desc.hasMimeType("image/*")) {
+            if (uri != null &&
+                (desc.hasMimeType("image/*") ||
+                    (contentResolver.getType(uri)?.startsWith("image/") == true))) {
                 if (uri.authority == "${packageName}.fileprovider" && uri.lastPathSegment == "snapshot.png") return
                 Thread {
                     try {

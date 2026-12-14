@@ -122,7 +122,7 @@ bool TrayApp::create(HINSTANCE instance) {
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = kTrayCallbackMsg;
     nid.hIcon = small_icon;
-    wcscpy_s(nid.szTip, L"NashDesk Host");
+    wcscpy_s(nid.szTip, L"NashDesk v1.0.0 Host");
     tray_added_ = (Shell_NotifyIconW(NIM_ADD, &nid) != FALSE);
 
     return true;

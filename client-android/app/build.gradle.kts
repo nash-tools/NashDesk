@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.nashdesk.client"
     compileSdk = 35
+    buildToolsVersion = "35.0.1"
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
@@ -58,6 +59,12 @@ android {
         jniLibs {
             useLegacyPackaging = false
         }
+    }
+
+    lint {
+        // Pre-installed SDK build-tools 37.0 triggers AGP 8.x parser "For input string: 37.0" in lintVitalAnalyzeRelease
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 }
 
